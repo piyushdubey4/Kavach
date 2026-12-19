@@ -1,0 +1,289 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidLang(lang) {
+      return lang in ['hi', 'en', 'mr', 'ta', 'te', 'bn', 'gu', 'kn'];
+    }
+
+    // Validation blueprint: UserProfile
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredLanguage', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'preferredLanguage', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && isValidLang(data.preferredLanguage)
+        && data.role in ['member', 'guardian']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: ScamCheck
+    function isValidScamCheck(data) {
+      return data.keys().hasAll([
+          'uid', 'inputType', 'language', 'verdict', 'riskScore',
+          'scamCategory', 'headline', 'explanation', 'spokenScript',
+          'redFlags', 'nextSteps', 'redactedSnippet', 'familyNotified', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'inputType', 'language', 'verdict', 'riskScore',
+          'scamCategory', 'headline', 'explanation', 'spokenScript',
+          'redFlags', 'nextSteps', 'redactedSnippet', 'familyNotified', 'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.inputType in ['text', 'image', 'pdf', 'audio']
+        && isValidLang(data.language)
+        && data.verdict in ['Scam', 'Suspicious', 'Looks safe']
+        && data.riskScore is int
+        && data.riskScore >= 0
+        && data.riskScore <= 100
+        && data.scamCategory is string
+        && data.scamCategory.size() >= 1
+        && data.scamCategory.size() <= 64
+        && data.headline is string
+        && data.headline.size() >= 1
+        && data.headline.size() <= 200
+        && data.explanation is string
+        && data.explanation.size() >= 1
+        && data.explanation.size() <= 1200
+        && data.spokenScript is string
+        && data.spokenScript.size() >= 1
+        && data.spokenScript.size() <= 1200
+        && data.redFlags is list
+        && data.redFlags.size() <= 8
+        && (data.redFlags.size() == 0 || (data.redFlags[0] is string && data.redFlags[0].size() <= 200))
+        && data.nextSteps is list
+        && data.nextSteps.size() >= 1
+        && data.nextSteps.size() <= 6
+        && data.nextSteps[0] is string
+        && data.nextSteps[0].size() <= 240
+        && data.redactedSnippet is string
+        && data.redactedSnippet.size() >= 1
+        && data.redactedSnippet.size() <= 280
+        && data.familyNotified is bool
+        && data.createdAt is timestamp;
+    }
+
+    // Validation blueprint: FamilyLink
+    function isValidFamilyLink(data) {
+      return data.keys().hasAll([
+          'memberUid', 'memberName', 'guardianUid', 'guardianName',
+          'inviteCode', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'memberUid', 'memberName', 'guardianUid', 'guardianName',
+          'inviteCode', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.memberUid)
+        && data.memberName is string
+        && data.memberName.size() >= 1
+        && data.memberName.size() <= 80
+        && data.guardianUid is string
+        && data.guardianUid.size() <= 128
+        && data.guardianName is string
+        && data.guardianName.size() <= 80
+        && data.inviteCode is string
+        && data.inviteCode.size() >= 6
+        && data.inviteCode.size() <= 12
+        && data.inviteCode.matches('^[A-Z0-9]+$')
+        && data.status in ['pending', 'active', 'revoked']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: FamilyAlert
+    function isValidFamilyAlert(data) {
+      return data.keys().hasAll([
+          'linkId', 'checkId', 'memberUid', 'memberName', 'guardianUid',
+          'verdict', 'scamCategory', 'headline', 'acknowledged', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'linkId', 'checkId', 'memberUid', 'memberName', 'guardianUid',
+          'verdict', 'scamCategory', 'headline', 'acknowledged', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.linkId)
+        && isValidId(data.checkId)
+        && isValidId(data.memberUid)
+        && data.memberName is string
+        && data.memberName.size() >= 1
+        && data.memberName.size() <= 80
+        && isValidId(data.guardianUid)
+        && data.verdict in ['Scam', 'Suspicious']
+        && data.scamCategory is string
+        && data.scamCategory.size() >= 1
+        && data.scamCategory.size() <= 64
+        && data.headline is string
+        && data.headline.size() >= 1
+        && data.headline.size() <= 200
+        && data.acknowledged is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLanguage', 'role', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /checks/{checkId} {
+      allow get: if isSignedIn() && isValidId(checkId) && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(checkId)
+        && isValidScamCheck(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(checkId)
+        && existing().uid == request.auth.uid
+        && isValidScamCheck(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['familyNotified']);
+      allow delete: if isSignedIn() && isValidId(checkId) && existing().uid == request.auth.uid;
+    }
+
+    match /familyLinks/{linkId} {
+      allow get: if isSignedIn()
+        && isValidId(linkId)
+        && (
+          existing().memberUid == request.auth.uid
+          || existing().guardianUid == request.auth.uid
+          || existing().status == 'pending'
+        );
+      allow list: if isSignedIn()
+        && (
+          resource.data.memberUid == request.auth.uid
+          || resource.data.guardianUid == request.auth.uid
+        );
+      allow create: if isVerifiedUser()
+        && isValidId(linkId)
+        && isValidFamilyLink(incoming())
+        && incoming().memberUid == request.auth.uid
+        && incoming().guardianUid == ''
+        && incoming().guardianName == ''
+        && incoming().status == 'pending'
+        && incoming().inviteCode == linkId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(linkId)
+        && isValidFamilyLink(incoming())
+        && existing().status != 'revoked'
+        && incoming().memberUid == existing().memberUid
+        && incoming().memberName == existing().memberName
+        && incoming().inviteCode == existing().inviteCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().status == 'pending'
+            && incoming().status == 'active'
+            && incoming().guardianUid == request.auth.uid
+            && incoming().guardianUid != existing().memberUid
+            && incoming().guardianName.size() >= 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['guardianUid', 'guardianName', 'status', 'updatedAt'])
+          )
+          || (
+            existing().status in ['pending', 'active']
+            && incoming().status == 'revoked'
+            && (existing().memberUid == request.auth.uid || existing().guardianUid == request.auth.uid)
+            && incoming().guardianUid == existing().guardianUid
+            && incoming().guardianName == existing().guardianName
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isSignedIn()
+        && isValidId(linkId)
+        && existing().memberUid == request.auth.uid;
+    }
+
+    match /familyAlerts/{alertId} {
+      allow get: if isSignedIn()
+        && isValidId(alertId)
+        && (
+          existing().memberUid == request.auth.uid
+          || existing().guardianUid == request.auth.uid
+        );
+      allow list: if isSignedIn()
+        && (
+          resource.data.memberUid == request.auth.uid
+          || resource.data.guardianUid == request.auth.uid
+        );
+      allow create: if isVerifiedUser()
+        && isValidId(alertId)
+        && isValidFamilyAlert(incoming())
+        && incoming().memberUid == request.auth.uid
+        && incoming().acknowledged == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/familyLinks/$(incoming().linkId))
+        && get(/databases/$(database)/documents/familyLinks/$(incoming().linkId)).data.status == 'active'
+        && get(/databases/$(database)/documents/familyLinks/$(incoming().linkId)).data.memberUid == request.auth.uid
+        && get(/databases/$(database)/documents/familyLinks/$(incoming().linkId)).data.guardianUid == incoming().guardianUid;
+      allow update: if isVerifiedUser()
+        && isValidId(alertId)
+        && isValidFamilyAlert(incoming())
+        && existing().guardianUid == request.auth.uid
+        && existing().acknowledged == false
+        && incoming().acknowledged == true
+        && incoming().linkId == existing().linkId
+        && incoming().checkId == existing().checkId
+        && incoming().memberUid == existing().memberUid
+        && incoming().memberName == existing().memberName
+        && incoming().guardianUid == existing().guardianUid
+        && incoming().verdict == existing().verdict
+        && incoming().scamCategory == existing().scamCategory
+        && incoming().headline == existing().headline
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['acknowledged', 'updatedAt']);
+      allow delete: if isSignedIn()
+        && isValidId(alertId)
+        && (existing().memberUid == request.auth.uid || existing().guardianUid == request.auth.uid);
+    }
+  }
+}

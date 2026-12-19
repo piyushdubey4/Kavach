@@ -1,0 +1,269 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User language preference and family shield role (no PII stored).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["hi", "en", "mr", "ta", "te", "bn", "gu", "kn"]
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member", "guardian"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "preferredLanguage", "role", "createdAt", "updatedAt"]
+    },
+    "ScamCheck": {
+      "title": "ScamCheck",
+      "description": "Redacted scam verdict record saved by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "inputType": {
+          "type": "string",
+          "enum": ["text", "image", "pdf", "audio"]
+        },
+        "language": {
+          "type": "string",
+          "enum": ["hi", "en", "mr", "ta", "te", "bn", "gu", "kn"]
+        },
+        "verdict": {
+          "type": "string",
+          "enum": ["Scam", "Suspicious", "Looks safe"]
+        },
+        "riskScore": {
+          "type": "integer"
+        },
+        "scamCategory": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "headline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "explanation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "spokenScript": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "redFlags": {
+          "type": "array",
+          "maxItems": 8
+        },
+        "nextSteps": {
+          "type": "array",
+          "maxItems": 6
+        },
+        "redactedSnippet": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        "familyNotified": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "inputType",
+        "language",
+        "verdict",
+        "riskScore",
+        "scamCategory",
+        "headline",
+        "explanation",
+        "spokenScript",
+        "redFlags",
+        "nextSteps",
+        "redactedSnippet",
+        "familyNotified",
+        "createdAt"
+      ]
+    },
+    "FamilyLink": {
+      "title": "FamilyLink",
+      "description": "Link between a protected family member and a trusted guardian via an invite code.",
+      "type": "object",
+      "properties": {
+        "memberUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "guardianUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "guardianName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "active", "revoked"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "memberUid",
+        "memberName",
+        "guardianUid",
+        "guardianName",
+        "inviteCode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FamilyAlert": {
+      "title": "FamilyAlert",
+      "description": "Human-confirmed scam alert sent from a member to an actively linked guardian.",
+      "type": "object",
+      "properties": {
+        "linkId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "checkId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "guardianUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "verdict": {
+          "type": "string",
+          "enum": ["Scam", "Suspicious"]
+        },
+        "scamCategory": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "headline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "acknowledged": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "linkId",
+        "checkId",
+        "memberUid",
+        "memberName",
+        "guardianUid",
+        "verdict",
+        "scamCategory",
+        "headline",
+        "acknowledged",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user settings and role document keyed by Firebase Auth UID."
+    },
+    "/checks/{checkId}": {
+      "schema": { "$ref": "#/entities/ScamCheck" },
+      "description": "Redacted scam analysis history owned by the signed-in user."
+    },
+    "/familyLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/FamilyLink" },
+      "description": "Family Shield invite links connecting a member and guardian."
+    },
+    "/familyAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/FamilyAlert" },
+      "description": "Human-confirmed scam alerts shared with linked family guardians."
+    }
+  }
+}

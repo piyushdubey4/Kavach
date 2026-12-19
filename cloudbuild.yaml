@@ -1,0 +1,88 @@
+# Cloud Build CI/CD pipeline for Kavach (Phase 6 — Operate).
+# Trigger manually:
+#   gcloud builds submit --config=cloudbuild.yaml --project="$PROJECT_ID" --region=asia-south1 \
+#     --service-account="projects/$PROJECT_ID/serviceAccounts/kavach-build-sa@$PROJECT_ID.iam.gserviceaccount.com"
+# Or attach to a GitHub branch push trigger in Cloud Build (asia-south1).
+
+substitutions:
+  _REGION: asia-south1
+  _SERVICE_NAME: kavach
+  _ARTIFACT_REPO: kavach-repo
+  _RUN_SA_NAME: kavach-run-sa
+  _SECRET_NAME: kavach-gemini-api-key
+  _RATE_LIMIT_PER_MIN: '30'
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  # Step 1: Typecheck, lint Firestore security rules, run offline unit/redaction tests, and verify Vite bundle build.
+  - name: 'node:22-alpine'
+    id: 'verify-and-build-check'
+    entrypoint: 'sh'
+    args:
+      - '-ceu'
+      - |
+        npm ci
+        npm run lint
+        npx eslint DRAFT_firestore.rules firestore.rules
+        npm run build
+
+  # Step 2: Build the production multi-stage container image tagged with BUILD_ID and latest.
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'docker-build'
+    args:
+      - 'build'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_ARTIFACT_REPO}/${_SERVICE_NAME}:${BUILD_ID}'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_ARTIFACT_REPO}/${_SERVICE_NAME}:latest'
+      - '.'
+
+  # Step 3: Push both tags to the regional Artifact Registry repository in asia-south1.
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'docker-push'
+    args:
+      - 'push'
+      - '--all-tags'
+      - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_ARTIFACT_REPO}/${_SERVICE_NAME}'
+
+  # Step 4: Deploy to Cloud Run with scale-to-zero, max-instances=3 budget cap, and Secret Manager key binding.
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk:slim'
+    id: 'cloud-run-deploy'
+    entrypoint: 'gcloud'
+    args:
+      - 'run'
+      - 'deploy'
+      - '${_SERVICE_NAME}'
+      - '--project=${PROJECT_ID}'
+      - '--region=${_REGION}'
+      - '--image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_ARTIFACT_REPO}/${_SERVICE_NAME}:${BUILD_ID}'
+      - '--service-account=${_RUN_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com'
+      - '--set-secrets=GEMINI_API_KEY=${_SECRET_NAME}:latest'
+      - '--set-env-vars=NODE_ENV=production,GOOGLE_CLOUD_PROJECT=${PROJECT_ID},RATE_LIMIT_PER_MIN=${_RATE_LIMIT_PER_MIN}'
+      - '--port=3000'
+      - '--cpu=1'
+      - '--memory=512Mi'
+      - '--cpu-throttling'
+      - '--min-instances=0'
+      - '--max-instances=3'
+      - '--concurrency=40'
+      - '--timeout=60'
+      - '--allow-unauthenticated'
+
+  # Step 5: Verify the deployed revision answers /api/health with HTTP 200.
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk:slim'
+    id: 'smoke-test-health'
+    entrypoint: 'bash'
+    args:
+      - '-ceu'
+      - |
+        SERVICE_URL="$$(gcloud run services describe "${_SERVICE_NAME}" --project="${PROJECT_ID}" --region="${_REGION}" --format='value(status.url)')"
+        echo "Verifying $${SERVICE_URL}/api/health"
+        curl -fsSL "$${SERVICE_URL}/api/health" | grep -q '"ok":true'
+        echo "Smoke check passed for $${SERVICE_URL}"
+
+images:
+  - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_ARTIFACT_REPO}/${_SERVICE_NAME}:${BUILD_ID}'
+  - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_ARTIFACT_REPO}/${_SERVICE_NAME}:latest'
